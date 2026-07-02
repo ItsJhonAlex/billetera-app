@@ -37,6 +37,34 @@ List<Reminder> remindersForRule({
   return reminders;
 }
 
+/// Recordatorios futuros de vencimiento de una deuda/préstamo: 1 día antes y el
+/// día, a las [kReminderHour]. Solo los que caen después de [now].
+List<Reminder> dueReminders(DateTime dueDate, DateTime now) {
+  final due = DateTime(dueDate.year, dueDate.month, dueDate.day);
+  final reminders = <Reminder>[];
+  for (final daysBefore in const [1, 0]) {
+    final day = due.subtract(Duration(days: daysBefore));
+    final when = DateTime(day.year, day.month, day.day, kReminderHour);
+    if (when.isAfter(now)) {
+      reminders.add((daysBefore: daysBefore, when: when));
+    }
+  }
+  return reminders;
+}
+
+/// Texto del aviso de una deuda ([owe]) o préstamo, según los días de antelación.
+({String title, String body}) debtReminderText({
+  required String name,
+  required bool isOwe,
+  required int daysBefore,
+}) {
+  final when = daysBefore == 0 ? 'hoy' : 'mañana';
+  final body = isOwe
+      ? 'Tu deuda con "$name" vence $when.'
+      : '"$name" debe pagarte $when.';
+  return (title: 'Vencimiento', body: body);
+}
+
 /// Texto del aviso según el tipo y los días de antelación.
 ({String title, String body}) reminderText({
   required String ruleName,

@@ -4,6 +4,7 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../domain/enums.dart';
 import '../database/app_database.dart';
 import 'notification_schedule.dart';
 
@@ -22,6 +23,8 @@ class NotificationService {
   static const _channelName = 'Pagos recurrentes';
   static const _budgetChannelId = 'budget_alerts';
   static const _budgetChannelName = 'Alertas de presupuesto';
+  static const _debtChannelId = 'debt_reminders';
+  static const _debtChannelName = 'Vencimientos de deudas';
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -51,10 +54,13 @@ class NotificationService {
     }
   }
 
-  /// Reprograma TODOS los avisos a partir de las reglas activas. Como los
-  /// recordatorios de pagos son las únicas notificaciones de la app, cancela
-  /// todo y vuelve a programar. Se llama cada vez que cambian las reglas.
-  Future<void> syncAll(List<RecurringRuleRow> rules) async {
+  /// Reprograma TODOS los avisos programados (recurrentes + vencimientos de
+  /// deudas). Cancela todo y vuelve a programar; se llama cuando cambian las
+  /// reglas o las deudas.
+  Future<void> syncAll(
+    List<RecurringRuleRow> rules,
+    List<DebtRow> debts,
+  ) async {
     if (!_ready) return;
     try {
       await _plugin.cancelAll();
@@ -63,9 +69,52 @@ class NotificationService {
         if (!rule.active || rule.archived) continue;
         await _scheduleRule(rule, now);
       }
+      for (final debt in debts) {
+        if (debt.archived ||
+            debt.outstandingMinor <= 0 ||
+            debt.dueDate == null) {
+          continue;
+        }
+        await _scheduleDebt(debt, now);
+      }
     } catch (e) {
       debugPrint('NotificationService syncAll falló: $e');
     }
+  }
+
+  Future<void> _scheduleDebt(DebtRow debt, DateTime now) async {
+    final reminders = dueReminders(debt.dueDate!, now);
+    final name = debt.personName ?? 'la cuenta';
+    for (final r in reminders) {
+      final text = debtReminderText(
+        name: name,
+        isOwe: debt.direction == DebtDirection.owe,
+        daysBefore: r.daysBefore,
+      );
+      await _plugin.zonedSchedule(
+        _debtNotificationId(debt.id, r.daysBefore),
+        text.title,
+        text.body,
+        tz.TZDateTime.from(r.when, tz.local),
+        const NotificationDetails(
+          android: AndroidNotificationDetails(
+            _debtChannelId,
+            _debtChannelName,
+            channelDescription: 'Avisos de vencimiento de deudas y préstamos',
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+    }
+  }
+
+  /// Id de aviso de deuda; banda distinta a la de recurrentes (bit alto) para
+  /// no colisionar.
+  int _debtNotificationId(String debtId, int daysBefore) {
+    final base = debtId.hashCode & 0x03FFFFFF;
+    return 0x40000000 | (base * 10 + daysBefore);
   }
 
   Future<void> _scheduleRule(RecurringRuleRow rule, DateTime now) async {

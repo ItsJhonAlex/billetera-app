@@ -60,6 +60,14 @@ class _HomeShellState extends ConsumerState<HomeShell>
         .runRecurringCatchUp(DateTime.now());
   }
 
+  /// Reprograma todas las notificaciones (recurrentes + vencimientos de deudas).
+  void _syncNotifications() {
+    final rules = ref.read(recurringRulesProvider).asData?.value;
+    final debts = ref.read(debtsProvider).asData?.value;
+    if (rules == null && debts == null) return;
+    NotificationService.instance.syncAll(rules ?? const [], debts ?? const []);
+  }
+
   void _openAddTransaction() {
     Navigator.of(
       context,
@@ -68,12 +76,10 @@ class _HomeShellState extends ConsumerState<HomeShell>
 
   @override
   Widget build(BuildContext context) {
-    // Reprograma las notificaciones cada vez que cambian las reglas recurrentes
-    // (crear, editar, pagar, pausar o borrar).
-    ref.listen(recurringRulesProvider, (_, next) {
-      final rules = next.asData?.value;
-      if (rules != null) NotificationService.instance.syncAll(rules);
-    });
+    // Reprograma las notificaciones (recurrentes + vencimientos de deudas)
+    // cuando cambia cualquiera de las dos.
+    ref.listen(recurringRulesProvider, (_, _) => _syncNotifications());
+    ref.listen(debtsProvider, (_, _) => _syncNotifications());
 
     // Evalúa las alertas de presupuesto cuando cambian los movimientos.
     ref.listen(transactionsProvider, (_, next) {

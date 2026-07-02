@@ -47,6 +47,34 @@ void main() {
     });
   });
 
+  group('dueReminders', () {
+    test('programa 1 día antes y el día', () {
+      final r = dueReminders(DateTime(2026, 6, 10), DateTime(2026, 6, 1));
+      expect(r.map((x) => x.daysBefore), [1, 0]);
+      expect(r.map((x) => x.when), [
+        DateTime(2026, 6, 9, 9),
+        DateTime(2026, 6, 10, 9),
+      ]);
+    });
+
+    test('omite los avisos que ya pasaron', () {
+      final r = dueReminders(DateTime(2026, 6, 10), DateTime(2026, 6, 9, 15));
+      expect(r.length, 1);
+      expect(r.single.daysBefore, 0);
+    });
+  });
+
+  group('debtReminderText', () {
+    test('deuda menciona que vence', () {
+      final t = debtReminderText(name: 'Juan', isOwe: true, daysBefore: 0);
+      expect(t.body, contains('vence hoy'));
+    });
+    test('préstamo menciona que debe pagarte', () {
+      final t = debtReminderText(name: 'María', isOwe: false, daysBefore: 1);
+      expect(t.body, contains('pagarte mañana'));
+    });
+  });
+
   group('reminderText', () {
     test('automática el día del cobro', () {
       final t = reminderText(
