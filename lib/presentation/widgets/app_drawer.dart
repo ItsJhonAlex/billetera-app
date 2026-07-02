@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme.dart';
 import '../screens/categories_screen.dart';
 import '../screens/currencies_screen.dart';
+import '../screens/debts_screen.dart';
 import '../screens/settings_screen.dart';
 
 /// Menú lateral con estética de cartera de cuero: encabezado con logo "B",
@@ -31,6 +32,13 @@ class AppDrawer extends StatelessWidget {
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.6)),
+                ),
+                _DrawerItem(
+                  icon: Icons.handshake,
+                  tint: t.income,
+                  label: 'Deudas',
+                  subtitle: 'Lo que debes y te deben',
+                  builder: (_) => const DebtsScreen(),
                 ),
                 _DrawerItem(
                   icon: Icons.category,

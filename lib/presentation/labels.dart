@@ -54,3 +54,17 @@ extension RecurringScheduleDisplay on RecurringSchedule {
         RecurringSchedule.cadaNDias => 'Cada N días',
       };
 }
+
+extension DebtDirectionDisplay on DebtDirection {
+  String get label => switch (this) {
+        DebtDirection.owe => 'Deuda',
+        DebtDirection.lent => 'Préstamo',
+      };
+}
+
+extension DebtCounterpartDisplay on DebtCounterpart {
+  String get label => switch (this) {
+        DebtCounterpart.person => 'Persona',
+        DebtCounterpart.account => 'Cuenta',
+      };
+}

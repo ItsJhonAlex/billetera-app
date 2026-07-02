@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../domain/debt.dart';
 import '../../domain/enums.dart';
 import '../../domain/recurrence.dart';
 import '../../domain/transaction_validation.dart';
@@ -418,6 +419,169 @@ class WalletRepository {
       type: rule.txType,
       amountMinor: amountMinor,
       note: Value(rule.note),
+      date: date,
+      createdAt: now,
+      updatedAt: now,
+    ));
+  }
+
+  // ---- Deudas y préstamos ----
+
+  Stream<List<DebtRow>> watchDebts() => _db.debtsDao.watchActive();
+
+  Future<List<DebtRow>> getDebts() => _db.debtsDao.getActive();
+
+  /// Crea una deuda/préstamo. Si [movementAccountId] no es nulo, crea el
+  /// movimiento inicial de desembolso (deuda recibida = ingreso; préstamo dado
+  /// = gasto; contraparte interna = transferencia).
+  Future<String> createDebt({
+    required DebtDirection direction,
+    required DebtCounterpart counterpartType,
+    String? personName,
+    String? counterpartAccountId,
+    required String currency,
+    required int amountMinor,
+    String? accountId,
+    DateTime? dueDate,
+    String? note,
+    String? movementAccountId,
+    DateTime? movementDate,
+  }) async {
+    final now = DateTime.now();
+    final id = _uuid.v4();
+    await _db.debtsDao.upsert(DebtsCompanion.insert(
+      id: id,
+      direction: direction,
+      counterpartType: counterpartType,
+      personName: Value(personName),
+      counterpartAccountId: Value(counterpartAccountId),
+      currency: currency,
+      originalAmountMinor: amountMinor,
+      outstandingMinor: amountMinor,
+      accountId: Value(accountId),
+      dueDate: Value(dueDate),
+      note: Value(note),
+      createdAt: now,
+      updatedAt: now,
+    ));
+
+    if (movementAccountId != null) {
+      // Desembolso: deuda (owe) = entra dinero; préstamo (lent) = sale dinero.
+      await _insertDebtMovement(
+        direction: direction,
+        counterpartType: counterpartType,
+        counterpartAccountId: counterpartAccountId,
+        accountId: movementAccountId,
+        amountMinor: amountMinor,
+        note: note,
+        date: movementDate ?? now,
+        inflow: direction == DebtDirection.owe,
+      );
+    }
+    return id;
+  }
+
+  /// Registra un abono: baja el pendiente (acotado a 0) y, si hay
+  /// [movementAccountId], crea el movimiento (deuda = gasto; préstamo = ingreso;
+  /// contraparte interna = transferencia).
+  Future<void> payDebt({
+    required String debtId,
+    required int amountMinor,
+    String? movementAccountId,
+    required DateTime date,
+  }) async {
+    final debt = await _db.debtsDao.getById(debtId);
+    if (debt == null) throw ArgumentError('Deuda no encontrada: $debtId');
+
+    final newOutstanding = applyPayment(debt.outstandingMinor, amountMinor);
+    await _db.debtsDao.upsert(debt
+        .copyWith(outstandingMinor: newOutstanding, updatedAt: DateTime.now())
+        .toCompanion(true));
+
+    if (movementAccountId != null) {
+      // Abonar: deuda (owe) = sale dinero; préstamo (lent) = entra dinero.
+      await _insertDebtMovement(
+        direction: debt.direction,
+        counterpartType: debt.counterpartType,
+        counterpartAccountId: debt.counterpartAccountId,
+        accountId: movementAccountId,
+        amountMinor: amountMinor,
+        note: debt.note,
+        date: date,
+        inflow: debt.direction == DebtDirection.lent,
+      );
+    }
+  }
+
+  /// Edita los datos de una deuda (no la dirección ni los montos, que dependen
+  /// de los abonos).
+  Future<void> updateDebt({
+    required String id,
+    required DebtCounterpart counterpartType,
+    String? personName,
+    String? counterpartAccountId,
+    required String currency,
+    String? accountId,
+    DateTime? dueDate,
+    String? note,
+  }) async {
+    final debt = await _db.debtsDao.getById(id);
+    if (debt == null) throw ArgumentError('Deuda no encontrada: $id');
+    await _db.debtsDao.upsert(debt
+        .copyWith(
+          counterpartType: counterpartType,
+          personName: Value(personName),
+          counterpartAccountId: Value(counterpartAccountId),
+          currency: currency,
+          accountId: Value(accountId),
+          dueDate: Value(dueDate),
+          note: Value(note),
+          updatedAt: DateTime.now(),
+        )
+        .toCompanion(true));
+  }
+
+  Future<void> archiveDebt(String id) =>
+      _db.debtsDao.archive(id, DateTime.now());
+
+  /// Crea el movimiento asociado a una deuda. [inflow] = el dinero ENTRA a
+  /// [accountId]. Para contraparte interna es una transferencia entre cuentas.
+  Future<void> _insertDebtMovement({
+    required DebtDirection direction,
+    required DebtCounterpart counterpartType,
+    String? counterpartAccountId,
+    required String accountId,
+    required int amountMinor,
+    String? note,
+    required DateTime date,
+    required bool inflow,
+  }) {
+    final now = DateTime.now();
+    if (counterpartType == DebtCounterpart.account &&
+        counterpartAccountId != null) {
+      // Transferencia entre cuentas propias.
+      final origin = inflow ? counterpartAccountId : accountId;
+      final dest = inflow ? accountId : counterpartAccountId;
+      return _db.transactionsDao.upsert(TransactionsCompanion.insert(
+        id: _uuid.v4(),
+        accountId: origin,
+        type: TransactionType.transferencia,
+        amountMinor: amountMinor,
+        transferAccountId: Value(dest),
+        transferAmountMinor: Value(amountMinor),
+        note: Value(note),
+        date: date,
+        createdAt: now,
+        updatedAt: now,
+      ));
+    }
+    // Persona externa: ingreso o gasto según el flujo.
+    return _db.transactionsDao.upsert(TransactionsCompanion.insert(
+      id: _uuid.v4(),
+      accountId: accountId,
+      type: inflow ? TransactionType.ingreso : TransactionType.gasto,
+      amountMinor: amountMinor,
+      note: Value(note),
       date: date,
       createdAt: now,
       updatedAt: now,

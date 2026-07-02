@@ -224,3 +224,44 @@ class RecurringRules extends Table {
   @override
   Set<Column> get primaryKey => {id};
 }
+
+/// Deudas y préstamos: dinero que el usuario debe (`owe`) o que le deben
+/// (`lent`), a una persona externa o a una cuenta propia (ej. ahorros).
+/// El [outstandingMinor] baja con los abonos; el estado (activa/vencida/pagada)
+/// se deriva, no se guarda.
+@DataClassName('DebtRow')
+class Debts extends Table {
+  TextColumn get id => text()();
+
+  TextColumn get direction => textEnum<DebtDirection>()();
+
+  TextColumn get counterpartType => textEnum<DebtCounterpart>()();
+
+  /// Nombre libre de la persona (si [counterpartType] es `person`).
+  TextColumn get personName => text().nullable()();
+
+  /// Cuenta contraparte (si [counterpartType] es `account`, ej. ahorros).
+  TextColumn get counterpartAccountId =>
+      text().nullable().references(Accounts, #id)();
+
+  TextColumn get currency => text().withLength(min: 3, max: 8)();
+
+  IntColumn get originalAmountMinor => integer()();
+
+  IntColumn get outstandingMinor => integer()();
+
+  /// Cuenta por la que sale/entra el dinero al abonar (opcional).
+  TextColumn get accountId => text().nullable().references(Accounts, #id)();
+
+  DateTimeColumn get dueDate => dateTime().nullable()();
+
+  TextColumn get note => text().nullable()();
+
+  BoolColumn get archived => boolean().withDefault(const Constant(false))();
+
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}

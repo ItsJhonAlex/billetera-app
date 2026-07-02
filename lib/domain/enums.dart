@@ -57,3 +57,21 @@ enum BudgetLimitType {
   fijo,
   porcentaje,
 }
+
+/// Dirección de una deuda. [owe]: yo debo ("Deuda"). [lent]: me deben / yo
+/// presté ("Préstamo"). Nombres en inglés en BD; se muestran en español.
+///
+/// Los nombres (`.name`) se persisten como texto: no renombrar sin migración.
+enum DebtDirection {
+  owe,
+  lent,
+}
+
+/// Contraparte de una deuda. [person]: una persona externa (nombre libre).
+/// [account]: una cuenta propia (ej. ahorros).
+///
+/// Los nombres (`.name`) se persisten como texto: no renombrar sin migración.
+enum DebtCounterpart {
+  person,
+  account,
+}

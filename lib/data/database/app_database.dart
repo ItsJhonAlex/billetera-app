@@ -15,6 +15,7 @@ part 'daos/recurring_rules_dao.dart';
 part 'daos/budgets_dao.dart';
 part 'daos/currencies_dao.dart';
 part 'daos/exchange_rates_dao.dart';
+part 'daos/debts_dao.dart';
 
 const _uuid = Uuid();
 
@@ -32,6 +33,7 @@ const _uuid = Uuid();
     Budgets,
     Currencies,
     ExchangeRates,
+    Debts,
   ],
   daos: [
     AccountsDao,
@@ -41,6 +43,7 @@ const _uuid = Uuid();
     BudgetsDao,
     CurrenciesDao,
     ExchangeRatesDao,
+    DebtsDao,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -50,7 +53,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -76,6 +79,10 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(transactions, transactions.transferAmountMinor);
             await m.addColumn(transactions, transactions.feeMinor);
             await _seedDefaultCurrencies();
+          }
+          // v5: deudas y préstamos.
+          if (from < 5) {
+            await m.createTable(debts);
           }
           // NUNCA borres datos aquí.
         },

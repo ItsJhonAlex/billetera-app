@@ -49,6 +49,10 @@ final exchangeRatesProvider = StreamProvider<List<ExchangeRateRow>>((ref) {
   return ref.watch(walletRepositoryProvider).watchExchangeRates();
 });
 
+final debtsProvider = StreamProvider<List<DebtRow>>((ref) {
+  return ref.watch(walletRepositoryProvider).watchDebts();
+});
+
 // ---- Derivados ----
 
 /// Saldo (en centavos) por id de cuenta. Se recalcula cuando cambian las
