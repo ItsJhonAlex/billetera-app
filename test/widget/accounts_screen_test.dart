@@ -1,3 +1,4 @@
+import 'package:billetera/core/theme.dart';
 import 'package:billetera/data/database/app_database.dart';
 import 'package:billetera/domain/enums.dart';
 import 'package:billetera/presentation/providers/providers.dart';
@@ -39,7 +40,10 @@ Widget _host({required List<AccountRow> accounts}) {
       transactionsProvider.overrideWith((ref) => Stream.value(const [])),
       currenciesProvider.overrideWith((ref) => Stream.value([_cup()])),
     ],
-    child: const MaterialApp(home: AccountsScreen()),
+    child: MaterialApp(
+      theme: BilleteraTheme.dark(),
+      home: const AccountsScreen(),
+    ),
   );
 }
 
@@ -47,7 +51,7 @@ void main() {
   testWidgets('estado vacío cuando no hay cuentas', (t) async {
     await t.pumpWidget(_host(accounts: const []));
     await t.pumpAndSettle();
-    expect(find.text('No tienes cuentas todavía.'), findsOneWidget);
+    expect(find.text('Sin cuentas'), findsOneWidget);
   });
 
   testWidgets('muestra una cuenta con su saldo', (t) async {

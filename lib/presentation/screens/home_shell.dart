@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/theme.dart';
 import '../../data/notifications/notification_service.dart';
 import '../providers/budget_providers.dart';
 import '../providers/providers.dart';
@@ -54,13 +55,15 @@ class _HomeShellState extends ConsumerState<HomeShell>
 
   /// Registra los cobros automáticos vencidos desde la última vez.
   Future<void> _runCatchUp() async {
-    await ref.read(walletRepositoryProvider).runRecurringCatchUp(DateTime.now());
+    await ref
+        .read(walletRepositoryProvider)
+        .runRecurringCatchUp(DateTime.now());
   }
 
   void _openAddTransaction() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const AddTransactionScreen()),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const AddTransactionScreen()));
   }
 
   @override
@@ -91,6 +94,103 @@ class _HomeShellState extends ConsumerState<HomeShell>
       bottomNavigationBar: _BottomNav(
         index: _index,
         onTap: (i) => setState(() => _index = i),
+      ),
+    );
+  }
+}
+
+/// Barra inferior flotante redondeada, con el estilo cuero del diseño.
+class _BottomNav extends StatelessWidget {
+  const _BottomNav({required this.index, required this.onTap});
+
+  final int index;
+  final ValueChanged<int> onTap;
+
+  static const _items = [
+    (Icons.account_balance_wallet, 'Inicio'),
+    (Icons.receipt_long, 'Movimientos'),
+    (Icons.credit_card, 'Cuentas'),
+    (Icons.event_repeat, 'Recurrentes'),
+    (Icons.savings, 'Presupuestos'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Container(
+      padding: EdgeInsets.fromLTRB(
+          8, 8, 8, 10 + MediaQuery.of(context).viewPadding.bottom),
+      color: t.nav,
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [t.surfA, t.input],
+          ),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: t.bdSoft),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.35),
+              blurRadius: 20,
+              offset: const Offset(0, -6),
+            ),
+          ],
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        child: Row(
+          children: [
+            for (var i = 0; i < _items.length; i++)
+              Expanded(
+                child: _NavItem(
+                  icon: _items[i].$1,
+                  label: _items[i].$2,
+                  selected: i == index,
+                  onTap: () => onTap(i),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatelessWidget {
+  const _NavItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final color = selected ? t.gold : t.txm;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 23, color: color),
+            const SizedBox(height: 4),
+            Text(label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 9.5, fontWeight: FontWeight.w600, color: color)),
+          ],
+        ),
       ),
     );
   }

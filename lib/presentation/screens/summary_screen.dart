@@ -28,71 +28,178 @@ class SummaryScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Resumen')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 32),
         children: [
-          SegmentedButton<SummaryPeriod>(
-            segments: const [
-              ButtonSegment(value: SummaryPeriod.mes, label: Text('Mes')),
-              ButtonSegment(
-                  value: SummaryPeriod.trimestre, label: Text('Trim.')),
-              ButtonSegment(value: SummaryPeriod.semestre, label: Text('6m')),
-              ButtonSegment(value: SummaryPeriod.anio, label: Text('Año')),
-            ],
-            selected: {sel.period},
-            onSelectionChanged: (s) => notifier.setPeriod(s.first),
+          _PeriodSelector(
+            period: sel.period,
+            label: _periodLabel(sel.period, range),
+            canGoNext: sel.offset < 0,
+            onPeriod: notifier.setPeriod,
+            onPrev: notifier.prev,
+            onNext: notifier.next,
           ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              IconButton(
-                icon: const Icon(Icons.chevron_left),
-                onPressed: notifier.prev,
-              ),
-              Text(
-                _periodLabel(sel.period, range),
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              IconButton(
-                icon: const Icon(Icons.chevron_right),
-                // No deja navegar al futuro.
-                onPressed: sel.offset < 0 ? notifier.next : null,
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           _TotalsRow(totals: totals, symbol: symbol),
           if (fees > 0) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             _FeesTile(feeMinor: fees, symbol: symbol),
           ],
-          const SizedBox(height: 24),
-          Text('Gasto por categoría',
-              style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 12),
-          _CategoryDonut(slices: slices, catsById: catsById, symbol: symbol),
-          const SizedBox(height: 24),
-          Text('Evolución', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 12),
-          _EvolutionChart(bars: bars, period: sel.period, symbol: symbol),
+          const SizedBox(height: 16),
+          _Card(
+            title: 'Gasto por categoría',
+            child: _CategoryDonut(
+                slices: slices, catsById: catsById, symbol: symbol),
+          ),
+          const SizedBox(height: 16),
+          _Card(
+            title: 'Evolución',
+            child: _EvolutionChart(bars: bars, period: sel.period, symbol: symbol),
+          ),
         ],
       ),
     );
   }
+}
 
-  String _periodLabel(SummaryPeriod p, Range r) {
-    final y = r.start.year;
-    switch (p) {
-      case SummaryPeriod.mes:
-        final t = DateFormat('MMMM y', 'es').format(r.start);
-        return t[0].toUpperCase() + t.substring(1);
-      case SummaryPeriod.trimestre:
-        return 'T${(r.start.month - 1) ~/ 3 + 1} $y';
-      case SummaryPeriod.semestre:
-        return r.start.month == 1 ? 'Ene–Jun $y' : 'Jul–Dic $y';
-      case SummaryPeriod.anio:
-        return '$y';
-    }
+/// Contenedor de sección con estilo cuero.
+class _Card extends StatelessWidget {
+  const _Card({required this.title, required this.child});
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: t.surfaceGradient,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: t.bd1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title,
+              style: TextStyle(
+                  color: t.tx1, fontSize: 14, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 14),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+/// Selector de periodo tipo píldora con flechas.
+class _PeriodSelector extends StatelessWidget {
+  const _PeriodSelector({
+    required this.period,
+    required this.label,
+    required this.canGoNext,
+    required this.onPeriod,
+    required this.onPrev,
+    required this.onNext,
+  });
+
+  final SummaryPeriod period;
+  final String label;
+  final bool canGoNext;
+  final ValueChanged<SummaryPeriod> onPeriod;
+  final VoidCallback onPrev, onNext;
+
+  static const _labels = {
+    SummaryPeriod.mes: 'Mes',
+    SummaryPeriod.trimestre: 'Trim.',
+    SummaryPeriod.semestre: '6m',
+    SummaryPeriod.anio: 'Año',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: t.surfB,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: t.bd1),
+          ),
+          child: Row(
+            children: [
+              IconButton(
+                onPressed: onPrev,
+                icon: Icon(Icons.chevron_left, color: t.gold),
+                visualDensity: VisualDensity.compact,
+              ),
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (final p in SummaryPeriod.values)
+                      GestureDetector(
+                        onTap: () => onPeriod(p),
+                        child: Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 2),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 7),
+                          decoration: p == period
+                              ? BoxDecoration(
+                                  gradient: LinearGradient(
+                                      colors: [t.leatherA, t.leatherB]),
+                                  borderRadius: BorderRadius.circular(9),
+                                  border: Border.all(color: t.bd3),
+                                )
+                              : null,
+                          child: Text(_labels[p]!,
+                              style: TextStyle(
+                                  color: p == period ? t.txBright : t.txm,
+                                  fontSize: 13,
+                                  fontWeight: p == period
+                                      ? FontWeight.w700
+                                      : FontWeight.w600)),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              IconButton(
+                onPressed: canGoNext ? onNext : null,
+                icon: Icon(Icons.chevron_right,
+                    color: canGoNext ? t.gold : t.txf),
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(label,
+            style: TextStyle(
+                color: t.tx2, fontSize: 13, fontWeight: FontWeight.w600)),
+      ],
+    );
+  }
+}
+
+/// Etiqueta legible del periodo seleccionado.
+String _periodLabel(SummaryPeriod p, Range r) {
+  final y = r.start.year;
+  switch (p) {
+    case SummaryPeriod.mes:
+      final s = DateFormat('MMMM y', 'es').format(r.start);
+      return s[0].toUpperCase() + s.substring(1);
+    case SummaryPeriod.trimestre:
+      return 'T${(r.start.month - 1) ~/ 3 + 1} $y';
+    case SummaryPeriod.semestre:
+      return r.start.month == 1 ? 'Ene–Jun $y' : 'Jul–Dic $y';
+    case SummaryPeriod.anio:
+      return '$y';
   }
 }
 
@@ -103,6 +210,7 @@ class _TotalsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     final balance = totals.incomeMinor - totals.expenseMinor;
     return Row(
       children: [
@@ -111,7 +219,7 @@ class _TotalsRow extends StatelessWidget {
             label: 'Ingresos',
             amountMinor: totals.incomeMinor,
             symbol: symbol,
-            color: Colors.green.shade400,
+            color: t.income,
           ),
         ),
         const SizedBox(width: 8),
@@ -120,7 +228,7 @@ class _TotalsRow extends StatelessWidget {
             label: 'Gastos',
             amountMinor: totals.expenseMinor,
             symbol: symbol,
-            color: Theme.of(context).colorScheme.error,
+            color: t.expense,
           ),
         ),
         const SizedBox(width: 8),
@@ -129,9 +237,7 @@ class _TotalsRow extends StatelessWidget {
             label: 'Balance',
             amountMinor: balance,
             symbol: symbol,
-            color: balance < 0
-                ? Theme.of(context).colorScheme.error
-                : BilleteraTheme.stitch,
+            color: balance < 0 ? t.expense : t.gold,
           ),
         ),
       ],
@@ -154,24 +260,40 @@ class _TotalCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            color.withValues(alpha: 0.14),
+            color.withValues(alpha: 0.04),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withValues(alpha: 0.24)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: theme.textTheme.labelSmall),
-          const SizedBox(height: 4),
-          Text(
-            Money.format(amountMinor, symbol: symbol),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleSmall
-                ?.copyWith(color: color, fontWeight: FontWeight.bold),
+          Text(label,
+              style: TextStyle(
+                  color: color.withValues(alpha: 0.9),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600)),
+          const SizedBox(height: 5),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              Money.grouped(amountMinor),
+              style: TextStyle(
+                  fontFamily: BilleteraTheme.numberFont,
+                  color: color,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600),
+            ),
           ),
         ],
       ),
@@ -187,23 +309,49 @@ class _FeesTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final t = context.tokens;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color: theme.colorScheme.error.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(12),
+        gradient: LinearGradient(colors: [
+          t.gold.withValues(alpha: 0.14),
+          t.gold.withValues(alpha: 0.04),
+        ]),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: t.gold.withValues(alpha: 0.3)),
       ),
       child: Row(
         children: [
-          Icon(Icons.percent, size: 18, color: theme.colorScheme.error),
-          const SizedBox(width: 8),
-          const Expanded(child: Text('Comisiones perdidas')),
-          Text(
-            Money.format(feeMinor, symbol: symbol),
-            style: theme.textTheme.titleSmall?.copyWith(
-                color: theme.colorScheme.error, fontWeight: FontWeight.bold),
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: t.gold.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(Icons.money_off, size: 22, color: t.gold),
           ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Comisiones perdidas',
+                    style: TextStyle(
+                        color: t.gold,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600)),
+                Text('en transferencias del periodo',
+                    style: TextStyle(color: t.txm, fontSize: 11)),
+              ],
+            ),
+          ),
+          Text('−${Money.grouped(feeMinor)}',
+              style: TextStyle(
+                  fontFamily: BilleteraTheme.numberFont,
+                  color: t.goldBright,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600)),
         ],
       ),
     );
