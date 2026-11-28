@@ -63,6 +63,13 @@ void main() {
     expect(debt!.outstandingMinor, 70000);
     // Un gasto de 30000 bajó el saldo de la cuenta.
     expect(await balanceOf(acc, 50000), 20000);
+    final txn = (await db.transactionsDao.watchAll().first).single;
+    expect(txn.categoryId, isNotNull, reason: 'gasto de deuda lleva categoría');
+    final cat = await db.categoriesDao.getAll();
+    expect(
+      cat.firstWhere((c) => c.id == txn.categoryId).name,
+      'Deudas',
+    );
   });
 
   test('abonar un préstamo (lent) con cuenta crea un ingreso', () async {

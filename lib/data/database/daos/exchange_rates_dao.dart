@@ -21,4 +21,11 @@ class ExchangeRatesDao extends DatabaseAccessor<AppDatabase>
   Future<void> deleteById(String id) {
     return (delete(exchangeRates)..where((r) => r.id.equals(id))).go();
   }
+
+  /// Borra tasas que involucren [code] como origen o destino.
+  Future<void> deleteByCurrency(String code) {
+    return (delete(exchangeRates)
+          ..where((r) => r.fromCode.equals(code) | r.toCode.equals(code)))
+        .go();
+  }
 }

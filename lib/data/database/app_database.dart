@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../domain/debt.dart';
 import '../../domain/enums.dart';
 import 'seed_categories.dart';
 import 'seed_currencies.dart';
@@ -53,7 +54,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -83,6 +84,10 @@ class AppDatabase extends _$AppDatabase {
           // v5: deudas y préstamos.
           if (from < 5) {
             await m.createTable(debts);
+          }
+          // v6: categorías por defecto para movimientos de deuda/préstamo.
+          if (from < 6) {
+            await _seedDebtCategoriesIfMissing();
           }
           // NUNCA borres datos aquí.
         },
@@ -120,5 +125,31 @@ class AppDatabase extends _$AppDatabase {
               ))
           .toList(),
     );
+  }
+
+  /// Añade "Deudas" / "Cobros de préstamos" si aún no existen (upgrade v6).
+  Future<void> _seedDebtCategoriesIfMissing() async {
+    final existing = await categoriesDao.getAll();
+    final names = existing.map((c) => '${c.kind.name}:${c.name}').toSet();
+    final now = DateTime.now();
+    final missing = kDefaultCategories.where((c) {
+      final key = '${c.kind.name}:${c.name}';
+      return (c.name == kDebtExpenseCategoryName ||
+              c.name == kDebtIncomeCategoryName) &&
+          !names.contains(key);
+    });
+    if (missing.isEmpty) return;
+    await categoriesDao.insertAll([
+      for (final c in missing)
+        CategoriesCompanion.insert(
+          id: _uuid.v4(),
+          name: c.name,
+          kind: c.kind,
+          iconCodePoint: c.icon.codePoint,
+          colorValue: c.color.toARGB32(),
+          isDefault: const Value(true),
+          updatedAt: now,
+        ),
+    ]);
   }
 }

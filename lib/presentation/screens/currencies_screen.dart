@@ -106,6 +106,15 @@ class CurrenciesScreen extends ConsumerWidget {
       case 'edit':
         await _editCurrency(context, repo, existing: c);
       case 'delete':
+        if (c.isDefault) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                  'No se puede borrar la moneda predeterminada (${c.code}).'),
+            ),
+          );
+          return;
+        }
         final accounts = ref.read(accountsProvider).asData?.value ?? const [];
         final inUse = accounts.where((a) => a.currency == c.code).length;
         if (inUse > 0) {
@@ -120,10 +129,19 @@ class CurrenciesScreen extends ConsumerWidget {
         final ok = await confirmDialog(
           context,
           title: '¿Borrar ${c.code}?',
-          message: 'Se quita del catálogo y sus tasas asociadas dejan de aplicar.',
+          message: 'Se quita del catálogo y sus tasas asociadas se eliminan.',
           confirmLabel: 'Borrar',
         );
-        if (ok) await repo.deleteCurrency(c.code);
+        if (!ok) return;
+        try {
+          await repo.deleteCurrency(c.code);
+        } on ArgumentError catch (e) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(e.message.toString())),
+            );
+          }
+        }
     }
   }
 

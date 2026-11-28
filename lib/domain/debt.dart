@@ -1,5 +1,11 @@
 // Lógica pura de deudas y préstamos. Sin Flutter ni Drift.
 
+/// Categoría de gasto para desembolsos/abonos de deudas (persona externa).
+const kDebtExpenseCategoryName = 'Deudas';
+
+/// Categoría de ingreso al cobrar préstamos (persona externa).
+const kDebtIncomeCategoryName = 'Cobros de préstamos';
+
 /// Estado derivado de una deuda/préstamo.
 enum DebtStatus { active, overdue, paid }
 

@@ -180,8 +180,29 @@ class WalletRepository {
   Future<void> setDefaultCurrency(String code) =>
       _db.currenciesDao.setDefault(code, DateTime.now());
 
-  Future<void> deleteCurrency(String code) =>
-      _db.currenciesDao.deleteByCode(code);
+  /// Borra una moneda y sus tasas. Lanza si es la predeterminada o si alguna
+  /// cuenta activa/archivada la usa.
+  Future<void> deleteCurrency(String code) async {
+    final currencies = await _db.currenciesDao.getAll();
+    final row = currencies.where((c) => c.code == code).firstOrNull;
+    if (row == null) return;
+    if (row.isDefault) {
+      throw ArgumentError(
+        'No se puede borrar la moneda predeterminada ($code).',
+      );
+    }
+    final accounts = await _db.accountsDao.getAll();
+    final inUse = accounts.where((a) => a.currency == code).length;
+    if (inUse > 0) {
+      throw ArgumentError(
+        'No se puede borrar $code: la usan $inUse cuenta(s).',
+      );
+    }
+    await _db.transaction(() async {
+      await _db.exchangeRatesDao.deleteByCurrency(code);
+      await _db.currenciesDao.deleteByCode(code);
+    });
+  }
 
   Stream<List<ExchangeRateRow>> watchExchangeRates() =>
       _db.exchangeRatesDao.watchAll();
@@ -590,14 +611,14 @@ class WalletRepository {
     String? note,
     required DateTime date,
     required bool inflow,
-  }) {
+  }) async {
     final now = DateTime.now();
     if (counterpartType == DebtCounterpart.account &&
         counterpartAccountId != null) {
       // Transferencia entre cuentas propias.
       final origin = inflow ? counterpartAccountId : accountId;
       final dest = inflow ? accountId : counterpartAccountId;
-      return _db.transactionsDao.upsert(TransactionsCompanion.insert(
+      await _db.transactionsDao.upsert(TransactionsCompanion.insert(
         id: _uuid.v4(),
         accountId: origin,
         type: TransactionType.transferencia,
@@ -609,11 +630,14 @@ class WalletRepository {
         createdAt: now,
         updatedAt: now,
       ));
+      return;
     }
-    // Persona externa: ingreso o gasto según el flujo.
-    return _db.transactionsDao.upsert(TransactionsCompanion.insert(
+    // Persona externa: ingreso o gasto con categoría de deudas/préstamos.
+    final categoryId = await _ensureDebtMovementCategory(inflow: inflow);
+    await _db.transactionsDao.upsert(TransactionsCompanion.insert(
       id: _uuid.v4(),
       accountId: accountId,
+      categoryId: Value(categoryId),
       type: inflow ? TransactionType.ingreso : TransactionType.gasto,
       amountMinor: amountMinor,
       note: Value(note),
@@ -621,5 +645,24 @@ class WalletRepository {
       createdAt: now,
       updatedAt: now,
     ));
+  }
+
+  /// Resuelve la categoría para movimientos de deuda con persona externa.
+  /// Prefiere "Deudas" / "Cobros de préstamos"; si no existen (DB antigua),
+  /// cae a "Otros gastos" / "Otros ingresos".
+  Future<String?> _ensureDebtMovementCategory({required bool inflow}) async {
+    final kind = inflow ? CategoryKind.ingreso : CategoryKind.gasto;
+    final preferred =
+        inflow ? kDebtIncomeCategoryName : kDebtExpenseCategoryName;
+    final fallback = inflow ? 'Otros ingresos' : 'Otros gastos';
+    final cats = await _db.categoriesDao.getAll();
+    String? preferredId;
+    String? fallbackId;
+    for (final c in cats) {
+      if (c.archived || c.kind != kind) continue;
+      if (c.name == preferred) preferredId = c.id;
+      if (c.name == fallback) fallbackId = c.id;
+    }
+    return preferredId ?? fallbackId;
   }
 }

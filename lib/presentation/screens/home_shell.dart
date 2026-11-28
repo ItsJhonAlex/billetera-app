@@ -61,11 +61,13 @@ class _HomeShellState extends ConsumerState<HomeShell>
   }
 
   /// Reprograma todas las notificaciones (recurrentes + vencimientos de deudas).
+  /// Espera a que ambas fuentes estén listas: `syncAll` hace `cancelAll` primero
+  /// y una lista vacía por carga parcial borraría avisos válidos.
   void _syncNotifications() {
     final rules = ref.read(recurringRulesProvider).asData?.value;
     final debts = ref.read(debtsProvider).asData?.value;
-    if (rules == null && debts == null) return;
-    NotificationService.instance.syncAll(rules ?? const [], debts ?? const []);
+    if (rules == null || debts == null) return;
+    NotificationService.instance.syncAll(rules, debts);
   }
 
   void _openAddTransaction() {

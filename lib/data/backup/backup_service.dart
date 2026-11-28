@@ -57,12 +57,23 @@ class BackupService {
     if (map['app'] != _appTag) {
       throw const FormatException('Este archivo no es un backup de Billetera.');
     }
-    if (map['schemaVersion'] != _db.schemaVersion) {
+    final version = map['schemaVersion'];
+    if (version is! int) {
+      throw const FormatException('El backup no indica una versión de esquema válida.');
+    }
+    // Más nuevo que la app: faltan tablas/columnas que no sabemos leer.
+    if (version > _db.schemaVersion) {
       throw FormatException(
-        'El backup es de otra versión de la app (v${map['schemaVersion']}). '
-        'Actualiza la app a la misma versión para restaurarlo.',
+        'El backup es de una versión más nueva de la app (v$version). '
+        'Actualiza Billetera para restaurarlo.',
       );
     }
+    if (version < 1) {
+      throw FormatException(
+        'El backup tiene una versión de esquema no soportada (v$version).',
+      );
+    }
+    // Más antiguo: se acepta; las claves ausentes (p. ej. debts en v4) quedan vacías.
 
     final data = map['data'] as Map<String, dynamic>;
     List<Map<String, dynamic>> rows(String key) =>

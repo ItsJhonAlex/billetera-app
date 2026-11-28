@@ -116,11 +116,45 @@ void main() {
     );
   });
 
-  test('importJson rechaza otra versión de esquema', () async {
+  test('importJson rechaza un esquema más nuevo que la app', () async {
     expect(
       () => backup.importJson('{"app":"billetera","schemaVersion":999,"data":{}}'),
       throwsA(isA<FormatException>()),
     );
+  });
+
+  test('importJson acepta un esquema más antiguo (claves faltantes = vacío)',
+      () async {
+    await repo.createAccount(name: 'Vieja', type: AccountType.efectivo);
+    await repo.createDebt(
+      direction: DebtDirection.owe,
+      counterpartType: DebtCounterpart.person,
+      personName: 'X',
+      currency: 'CUP',
+      amountMinor: 100,
+    );
+
+    final payload = {
+      'app': 'billetera',
+      'schemaVersion': 4,
+      'data': {
+        'currencies': (await db.select(db.currencies).get())
+            .map((e) => e.toJson())
+            .toList(),
+        'accounts': (await db.select(db.accounts).get())
+            .map((e) => e.toJson())
+            .toList(),
+        'categories': (await db.select(db.categories).get())
+            .map((e) => e.toJson())
+            .toList(),
+      },
+    };
+
+    await backup.importJson(jsonEncode(payload));
+
+    expect((await db.accountsDao.getAll()).length, 1);
+    expect(await db.debtsDao.getActive(), isEmpty);
+    expect(await db.transactionsDao.watchAll().first, isEmpty);
   });
 
   test('importJson rechaza texto inválido', () async {
