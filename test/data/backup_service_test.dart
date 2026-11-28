@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:billetera/data/backup/backup_service.dart';
 import 'package:billetera/data/database/app_database.dart';
 import 'package:billetera/data/repositories/wallet_repository.dart';
@@ -35,12 +37,34 @@ void main() {
       date: DateTime(2026, 3, 1),
       note: 'café',
     );
+    final debtId = await repo.createDebt(
+      direction: DebtDirection.owe,
+      counterpartType: DebtCounterpart.person,
+      personName: 'Juan',
+      currency: 'CUP',
+      amountMinor: 100000,
+      note: 'préstamo',
+      dueDate: DateTime(2026, 8, 1),
+    );
+    await repo.payDebt(
+      debtId: debtId,
+      amountMinor: 25000,
+      date: DateTime(2026, 6, 1),
+    );
 
     final json = await backup.exportJson(now: DateTime(2026, 6, 17));
 
-    // Cambiar el estado: una cuenta extra que NO debe sobrevivir al import.
+    // Cambiar el estado: cuenta y deuda extras que NO deben sobrevivir al import.
     await repo.createAccount(name: 'Extra', type: AccountType.efectivo);
+    await repo.createDebt(
+      direction: DebtDirection.lent,
+      counterpartType: DebtCounterpart.person,
+      personName: 'ExtraDebt',
+      currency: 'CUP',
+      amountMinor: 1,
+    );
     expect((await db.accountsDao.getAll()).length, 2);
+    expect((await db.debtsDao.getActive()).length, 2);
 
     await backup.importJson(json);
 
@@ -53,6 +77,36 @@ void main() {
     expect(txns.length, 1);
     expect(txns.single.amountMinor, 1234);
     expect(txns.single.note, 'café');
+
+    final debts = await db.debtsDao.getActive();
+    expect(debts.length, 1, reason: 'las deudas deben sobrevivir al backup');
+    expect(debts.single.id, debtId);
+    expect(debts.single.personName, 'Juan');
+    expect(debts.single.originalAmountMinor, 100000);
+    expect(debts.single.outstandingMinor, 75000);
+    expect(debts.single.note, 'préstamo');
+  });
+
+  test('importJson acepta backups sin clave debts (compatibilidad)', () async {
+    final accId = await repo.createAccount(
+        name: 'Banco', type: AccountType.banco, initialBalanceMinor: 1000);
+    await repo.createDebt(
+      direction: DebtDirection.lent,
+      counterpartType: DebtCounterpart.person,
+      personName: 'Ana',
+      currency: 'CUP',
+      amountMinor: 5000,
+    );
+
+    final exported = jsonDecode(
+      await backup.exportJson(now: DateTime(2026, 6, 17)),
+    ) as Map<String, dynamic>;
+    (exported['data'] as Map<String, dynamic>).remove('debts');
+
+    await backup.importJson(jsonEncode(exported));
+
+    expect((await db.accountsDao.getAll()).single.id, accId);
+    expect(await db.debtsDao.getActive(), isEmpty);
   });
 
   test('importJson rechaza un archivo que no es de Billetera', () async {

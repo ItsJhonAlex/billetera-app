@@ -33,6 +33,8 @@ class BackupService {
           .toList(),
       'budgets':
           (await _db.select(_db.budgets).get()).map((e) => e.toJson()).toList(),
+      'debts':
+          (await _db.select(_db.debts).get()).map((e) => e.toJson()).toList(),
     };
     return jsonEncode({
       'app': _appTag,
@@ -72,6 +74,7 @@ class BackupService {
       await _db.delete(_db.transactions).go();
       await _db.delete(_db.budgets).go();
       await _db.delete(_db.recurringRules).go();
+      await _db.delete(_db.debts).go();
       await _db.delete(_db.accounts).go();
       await _db.delete(_db.categories).go();
       await _db.delete(_db.exchangeRates).go();
@@ -104,6 +107,10 @@ class BackupService {
       }
       for (final j in rows('budgets')) {
         await _db.into(_db.budgets).insert(BudgetRow.fromJson(j),
+            mode: InsertMode.insertOrReplace);
+      }
+      for (final j in rows('debts')) {
+        await _db.into(_db.debts).insert(DebtRow.fromJson(j),
             mode: InsertMode.insertOrReplace);
       }
     });

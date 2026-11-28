@@ -52,8 +52,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       context,
       title: '¿Restaurar esta copia?',
       message: 'Se BORRARÁN todos los datos actuales (cuentas, movimientos, '
-          'presupuestos…) y se reemplazarán por los del archivo. No se puede '
-          'deshacer.',
+          'presupuestos, deudas…) y se reemplazarán por los del archivo. No se '
+          'puede deshacer.',
       confirmLabel: 'Restaurar',
     );
     if (!ok) return;
