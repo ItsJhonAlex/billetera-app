@@ -45,6 +45,11 @@ class BilleteraApp extends ConsumerWidget {
       supportedLocales: const [Locale('es'), Locale('en')],
       // Cubre Material, Widgets y Cupertino (reemplaza flutter_localizations).
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      // Puente temporal para deps que aún importan flutter/material.dart.
+      // ignore: deprecated_member_use
+      builder: (context, child) => MaterialUiCompatibilityBridge(
+            child: child ?? const SizedBox.shrink(),
+          ),
       home: const HomeShell(),
     );
   }

@@ -41,11 +41,11 @@ class Money {
     return f.format(toUnits(minor));
   }
 
-  /// Parsea lo que el usuario escribe (ej. "15,50" o "15.50") a centavos.
-  /// Devuelve `null` si el texto no es un número válido.
+  /// Parsea lo que el usuario escribe (ej. "15,50", "1.234,56") a centavos.
+  /// Acepta separadores de miles. Devuelve `null` si no es un número válido.
   static int? parse(String input) {
-    final normalized = input.trim().replaceAll(',', '.');
-    if (normalized.isEmpty) return null;
+    final normalized = normalizeAmountText(input);
+    if (normalized == null) return null;
     final value = double.tryParse(normalized);
     if (value == null) return null;
     return fromUnits(value);

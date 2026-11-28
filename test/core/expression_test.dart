@@ -13,6 +13,13 @@ void main() {
       expect(evaluateExpression('200,5 + 3'), 203.5);
     });
 
+    test('separadores de miles', () {
+      expect(evaluateExpression('1.234,56'), 1234.56);
+      expect(evaluateExpression('1.000*2'), 2000);
+      expect(normalizeAmountText('1,234.56'), '1234.56');
+      expect(normalizeAmountText('0.123'), '0.123');
+    });
+
     test('sumas y restas encadenadas', () {
       expect(evaluateExpression('200 + 200 + 300'), 700);
       expect(evaluateExpression('500 - 100 - 50'), 350);
