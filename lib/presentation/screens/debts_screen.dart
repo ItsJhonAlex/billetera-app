@@ -297,12 +297,19 @@ class _DebtCard extends ConsumerWidget {
       builder: (_) => DebtPayDialog(debt: debt),
     );
     if (result == null) return;
-    await ref.read(walletRepositoryProvider).payDebt(
-          debtId: debt.id,
-          amountMinor: result.amount,
-          movementAccountId: result.accountId,
-          date: result.date,
-        );
+    try {
+      await ref.read(walletRepositoryProvider).payDebt(
+            debtId: debt.id,
+            amountMinor: result.amount,
+            movementAccountId: result.accountId,
+            date: result.date,
+          );
+    } on ArgumentError catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message.toString())),
+      );
+    }
   }
 
   Future<void> _showActions(BuildContext context, WidgetRef ref) async {

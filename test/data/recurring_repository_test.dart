@@ -111,6 +111,27 @@ void main() {
     expect(await db.transactionsDao.watchAll().first, isEmpty);
   });
 
+  test('catch-up es idempotente: segunda pasada no duplica', () async {
+    await repo.createRule(
+      name: 'Netflix',
+      txType: TransactionType.gasto,
+      mode: RecurringMode.automatica,
+      scheduleType: RecurringSchedule.diaDelMes,
+      dayOfMonth: 5,
+      amountMinor: 500,
+      accountId: accId,
+      categoryId: catId,
+      start: DateTime(2026, 4, 1),
+    );
+
+    final first = await repo.runRecurringCatchUp(DateTime(2026, 6, 20));
+    final second = await repo.runRecurringCatchUp(DateTime(2026, 6, 20));
+
+    expect(first, 3);
+    expect(second, 0);
+    expect((await db.transactionsDao.watchAll().first).length, 3);
+  });
+
   test('catch-up sin nada vencido no crea movimientos', () async {
     await repo.createRule(
       name: 'Netflix',

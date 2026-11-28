@@ -307,27 +307,32 @@ class WalletRepository {
     final rule = await _db.recurringRulesDao.getById(ruleId);
     if (rule == null) throw ArgumentError('Regla no encontrada: $ruleId');
 
-    await _insertRuleTransaction(rule, amountMinor: amountMinor, date: date);
+    await _db.transaction(() async {
+      await _insertRuleTransaction(rule, amountMinor: amountMinor, date: date);
 
-    final next = advanceAfterPayment(
-      rule.scheduleType,
-      dayOfMonth: rule.dayOfMonth,
-      intervalDays: rule.intervalDays,
-      currentDue: rule.nextDueDate,
-      paidDate: date,
-    );
-    await _db.recurringRulesDao.upsert(rule
-        .copyWith(
-          nextDueDate: next,
-          lastPaidDate: Value(date),
-          updatedAt: DateTime.now(),
-        )
-        .toCompanion(true));
+      final next = advanceAfterPayment(
+        rule.scheduleType,
+        dayOfMonth: rule.dayOfMonth,
+        intervalDays: rule.intervalDays,
+        currentDue: rule.nextDueDate,
+        paidDate: date,
+      );
+      await _db.recurringRulesDao.upsert(rule
+          .copyWith(
+            nextDueDate: next,
+            lastPaidDate: Value(date),
+            updatedAt: DateTime.now(),
+          )
+          .toCompanion(true));
+    });
   }
 
   /// Recuperación al abrir la app: registra los cobros vencidos de las reglas
   /// automáticas, uno por cada fecha que tocó, y avanza su vencimiento.
   /// Devuelve cuántos movimientos creó.
+  ///
+  /// Cada regla se procesa en su propia transacción: si falla a mitad, no deja
+  /// movimientos sin avanzar [RecurringRuleRow.nextDueDate] (evita duplicados).
   Future<int> runRecurringCatchUp(DateTime now) async {
     final rules = await _db.recurringRulesDao.getActiveAutomatic();
     var created = 0;
@@ -340,23 +345,26 @@ class WalletRepository {
         now: now,
       );
       if (dates.isEmpty) continue;
-      for (final d in dates) {
-        await _insertRuleTransaction(rule, amountMinor: rule.amountMinor, date: d);
-        created++;
-      }
-      final next = nextDueAfter(
-        rule.scheduleType,
-        dayOfMonth: rule.dayOfMonth,
-        intervalDays: rule.intervalDays,
-        from: dates.last,
-      );
-      await _db.recurringRulesDao.upsert(rule
-          .copyWith(
-            nextDueDate: next,
-            lastPaidDate: Value(dates.last),
-            updatedAt: DateTime.now(),
-          )
-          .toCompanion(true));
+      await _db.transaction(() async {
+        for (final d in dates) {
+          await _insertRuleTransaction(rule,
+              amountMinor: rule.amountMinor, date: d);
+        }
+        final next = nextDueAfter(
+          rule.scheduleType,
+          dayOfMonth: rule.dayOfMonth,
+          intervalDays: rule.intervalDays,
+          from: dates.last,
+        );
+        await _db.recurringRulesDao.upsert(rule
+            .copyWith(
+              nextDueDate: next,
+              lastPaidDate: Value(dates.last),
+              updatedAt: DateTime.now(),
+            )
+            .toCompanion(true));
+      });
+      created += dates.length;
     }
     return created;
   }
@@ -447,43 +455,52 @@ class WalletRepository {
     String? movementAccountId,
     DateTime? movementDate,
   }) async {
+    if (amountMinor <= 0) {
+      throw ArgumentError('El importe debe ser mayor que cero.');
+    }
+    await _requireAccountIfPresent(movementAccountId);
+    await _requireAccountIfPresent(accountId);
+    await _requireAccountIfPresent(counterpartAccountId);
+
     final now = DateTime.now();
     final id = _uuid.v4();
-    await _db.debtsDao.upsert(DebtsCompanion.insert(
-      id: id,
-      direction: direction,
-      counterpartType: counterpartType,
-      personName: Value(personName),
-      counterpartAccountId: Value(counterpartAccountId),
-      currency: currency,
-      originalAmountMinor: amountMinor,
-      outstandingMinor: amountMinor,
-      accountId: Value(accountId),
-      dueDate: Value(dueDate),
-      note: Value(note),
-      createdAt: now,
-      updatedAt: now,
-    ));
-
-    if (movementAccountId != null) {
-      // Desembolso: deuda (owe) = entra dinero; préstamo (lent) = sale dinero.
-      await _insertDebtMovement(
+    await _db.transaction(() async {
+      await _db.debtsDao.upsert(DebtsCompanion.insert(
+        id: id,
         direction: direction,
         counterpartType: counterpartType,
-        counterpartAccountId: counterpartAccountId,
-        accountId: movementAccountId,
-        amountMinor: amountMinor,
-        note: note,
-        date: movementDate ?? now,
-        inflow: direction == DebtDirection.owe,
-      );
-    }
+        personName: Value(personName),
+        counterpartAccountId: Value(counterpartAccountId),
+        currency: currency,
+        originalAmountMinor: amountMinor,
+        outstandingMinor: amountMinor,
+        accountId: Value(accountId),
+        dueDate: Value(dueDate),
+        note: Value(note),
+        createdAt: now,
+        updatedAt: now,
+      ));
+
+      if (movementAccountId != null) {
+        // Desembolso: deuda (owe) = entra dinero; préstamo (lent) = sale dinero.
+        await _insertDebtMovement(
+          direction: direction,
+          counterpartType: counterpartType,
+          counterpartAccountId: counterpartAccountId,
+          accountId: movementAccountId,
+          amountMinor: amountMinor,
+          note: note,
+          date: movementDate ?? now,
+          inflow: direction == DebtDirection.owe,
+        );
+      }
+    });
     return id;
   }
 
-  /// Registra un abono: baja el pendiente (acotado a 0) y, si hay
-  /// [movementAccountId], crea el movimiento (deuda = gasto; préstamo = ingreso;
-  /// contraparte interna = transferencia).
+  /// Registra un abono: baja el pendiente y, si hay [movementAccountId], crea
+  /// el movimiento (deuda = gasto; préstamo = ingreso; contraparte interna =
+  /// transferencia). Todo en una sola transacción.
   Future<void> payDebt({
     required String debtId,
     required int amountMinor,
@@ -493,23 +510,41 @@ class WalletRepository {
     final debt = await _db.debtsDao.getById(debtId);
     if (debt == null) throw ArgumentError('Deuda no encontrada: $debtId');
 
-    final newOutstanding = applyPayment(debt.outstandingMinor, amountMinor);
-    await _db.debtsDao.upsert(debt
-        .copyWith(outstandingMinor: newOutstanding, updatedAt: DateTime.now())
-        .toCompanion(true));
+    final error = validateDebtPayment(
+      outstanding: debt.outstandingMinor,
+      amount: amountMinor,
+    );
+    if (error != null) throw ArgumentError(error);
+    await _requireAccountIfPresent(movementAccountId);
 
-    if (movementAccountId != null) {
-      // Abonar: deuda (owe) = sale dinero; préstamo (lent) = entra dinero.
-      await _insertDebtMovement(
-        direction: debt.direction,
-        counterpartType: debt.counterpartType,
-        counterpartAccountId: debt.counterpartAccountId,
-        accountId: movementAccountId,
-        amountMinor: amountMinor,
-        note: debt.note,
-        date: date,
-        inflow: debt.direction == DebtDirection.lent,
-      );
+    final newOutstanding = applyPayment(debt.outstandingMinor, amountMinor);
+    await _db.transaction(() async {
+      await _db.debtsDao.upsert(debt
+          .copyWith(outstandingMinor: newOutstanding, updatedAt: DateTime.now())
+          .toCompanion(true));
+
+      if (movementAccountId != null) {
+        // Abonar: deuda (owe) = sale dinero; préstamo (lent) = entra dinero.
+        await _insertDebtMovement(
+          direction: debt.direction,
+          counterpartType: debt.counterpartType,
+          counterpartAccountId: debt.counterpartAccountId,
+          accountId: movementAccountId,
+          amountMinor: amountMinor,
+          note: debt.note,
+          date: date,
+          inflow: debt.direction == DebtDirection.lent,
+        );
+      }
+    });
+  }
+
+  /// Lanza si [id] no es nulo y la cuenta no existe.
+  Future<void> _requireAccountIfPresent(String? id) async {
+    if (id == null) return;
+    final account = await _db.accountsDao.getById(id);
+    if (account == null) {
+      throw ArgumentError('Cuenta no encontrada: $id');
     }
   }
 

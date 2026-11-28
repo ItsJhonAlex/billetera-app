@@ -25,6 +25,20 @@ int applyPayment(int outstanding, int amount) {
   return result < 0 ? 0 : result;
 }
 
+/// Valida un abono. Devuelve mensaje legible o `null` si es válido.
+String? validateDebtPayment({
+  required int outstanding,
+  required int amount,
+}) {
+  if (amount <= 0) {
+    return 'El abono debe ser mayor que cero.';
+  }
+  if (amount > outstanding) {
+    return 'El abono no puede superar el pendiente.';
+  }
+  return null;
+}
+
 /// Fracción pagada (0..1) de una deuda. 1 si el original es 0.
 double paidFraction(int original, int outstanding) {
   if (original <= 0) return 1;

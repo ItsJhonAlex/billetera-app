@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 
 import '../../core/money.dart';
 import '../../data/database/app_database.dart';
+import '../../domain/debt.dart';
+import '../../domain/enums.dart';
 import '../providers/providers.dart';
 import '../widgets/amount_field.dart';
 
@@ -22,6 +24,7 @@ class _DebtPayDialogState extends ConsumerState<DebtPayDialog> {
   late final TextEditingController _amount;
   String? _accountId;
   DateTime _date = DateTime.now();
+  String? _error;
 
   @override
   void initState() {
@@ -35,6 +38,32 @@ class _DebtPayDialogState extends ConsumerState<DebtPayDialog> {
   void dispose() {
     _amount.dispose();
     super.dispose();
+  }
+
+  void _submit() {
+    if (!_formKey.currentState!.validate()) return;
+    final amount = Money.parseExpression(_amount.text);
+    if (amount == null) return;
+
+    final paymentError = validateDebtPayment(
+      outstanding: widget.debt.outstandingMinor,
+      amount: amount,
+    );
+    if (paymentError != null) {
+      setState(() => _error = paymentError);
+      return;
+    }
+
+    // Abonar una deuda (owe) saca dinero de la cuenta: no permitir saldo insuficiente.
+    if (_accountId != null && widget.debt.direction == DebtDirection.owe) {
+      final bal = ref.read(balancesProvider)[_accountId!] ?? 0;
+      if (amount > bal) {
+        setState(() => _error = 'Saldo insuficiente en la cuenta seleccionada.');
+        return;
+      }
+    }
+
+    Navigator.pop(context, (amount: amount, accountId: _accountId, date: _date));
   }
 
   @override
@@ -66,7 +95,10 @@ class _DebtPayDialogState extends ConsumerState<DebtPayDialog> {
                 for (final a in accounts)
                   DropdownMenuItem(value: a.id, child: Text(a.name)),
               ],
-              onChanged: (v) => setState(() => _accountId = v),
+              onChanged: (v) => setState(() {
+                _accountId = v;
+                _error = null;
+              }),
             ),
             const SizedBox(height: 4),
             ListTile(
@@ -84,6 +116,13 @@ class _DebtPayDialogState extends ConsumerState<DebtPayDialog> {
                 if (picked != null) setState(() => _date = picked);
               },
             ),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
           ],
         ),
       ),
@@ -93,13 +132,7 @@ class _DebtPayDialogState extends ConsumerState<DebtPayDialog> {
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: () {
-            if (!_formKey.currentState!.validate()) return;
-            final amount = Money.parseExpression(_amount.text);
-            if (amount == null) return;
-            Navigator.pop(context,
-                (amount: amount, accountId: _accountId, date: _date));
-          },
+          onPressed: _submit,
           child: const Text('Abonar'),
         ),
       ],

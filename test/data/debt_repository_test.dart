@@ -84,6 +84,50 @@ void main() {
     expect(await balanceOf(acc, 0), 80000); // entró el dinero
   });
 
+  test('payDebt rechaza abono mayor al pendiente y no muta nada', () async {
+    final acc = await repo.createAccount(
+        name: 'Efectivo', type: AccountType.efectivo, initialBalanceMinor: 50000);
+    final id = await repo.createDebt(
+      direction: DebtDirection.owe,
+      counterpartType: DebtCounterpart.person,
+      personName: 'Juan',
+      currency: 'CUP',
+      amountMinor: 10000,
+    );
+
+    await expectLater(
+      repo.payDebt(
+        debtId: id,
+        amountMinor: 10001,
+        movementAccountId: acc,
+        date: DateTime(2026, 6, 1),
+      ),
+      throwsA(isA<ArgumentError>()),
+    );
+
+    final debt = await db.debtsDao.getById(id);
+    expect(debt!.outstandingMinor, 10000);
+    expect(await db.transactionsDao.watchAll().first, isEmpty);
+    expect(await balanceOf(acc, 50000), 50000);
+  });
+
+  test('createDebt con cuenta inexistente no deja deuda huérfana', () async {
+    await expectLater(
+      repo.createDebt(
+        direction: DebtDirection.owe,
+        counterpartType: DebtCounterpart.person,
+        personName: 'Juan',
+        currency: 'CUP',
+        amountMinor: 100000,
+        movementAccountId: 'cuenta-que-no-existe',
+        movementDate: DateTime(2026, 6, 1),
+      ),
+      throwsA(isA<ArgumentError>()),
+    );
+    expect(await db.debtsDao.getActive(), isEmpty);
+    expect(await db.transactionsDao.watchAll().first, isEmpty);
+  });
+
   test('deuda a cuenta interna: abono es transferencia entre cuentas', () async {
     final ahorros = await repo.createAccount(
         name: 'Ahorros', type: AccountType.banco, initialBalanceMinor: 200000);
