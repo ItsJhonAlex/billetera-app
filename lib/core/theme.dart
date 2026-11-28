@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Tokens de diseño de Billetera (estética "cartera de cuero cosida"), tomados
 /// del diseño aprobado. Disponibles para oscuro y claro vía [ThemeExtension];

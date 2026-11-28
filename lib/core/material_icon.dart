@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Construye un [IconData] de Material a partir de un codepoint guardado en la
 /// base de datos.

@@ -1,7 +1,7 @@
 import 'package:billetera/data/database/app_database.dart';
 import 'package:billetera/domain/enums.dart';
 import 'package:billetera/presentation/providers/transaction_filter.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 TransactionRow _tx({

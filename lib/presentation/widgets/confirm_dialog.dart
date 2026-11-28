@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Diálogo de confirmación reutilizable para acciones destructivas
 /// (borrar/archivar). Devuelve `true` si el usuario confirma.
